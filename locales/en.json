@@ -1,0 +1,39 @@
+{
+  "meta": {
+    "title": "Sum of numbers"
+  },
+  "loading": {
+    "status": "Loading…"
+  },
+  "start": {
+    "title": "Sum of numbers",
+    "description": "Two two-digit numbers will appear. Choose the correct sum.\nYou have 60 seconds.",
+    "buttonStart": "Start"
+  },
+  "game": {
+    "guessedLabel": "Guessed",
+    "answerLabel": "Choose the sum",
+    "hoorayFallback": "Hooray!",
+    "celebrationPhrases": [
+      "Hooray!",
+      "Nice!",
+      "Great!",
+      "Yes!",
+      "Perfect!",
+      "Awesome!",
+      "Bravo!",
+      "Well done!",
+      "Correct!",
+      "You got it!",
+      "Beautiful!",
+      "Crushed it!",
+      "Spot on!",
+      "Legend!"
+    ]
+  },
+  "finish": {
+    "title": "Game over",
+    "scoreLabel": "numbers guessed",
+    "buttonEndTraining": "End training"
+  }
+}

@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Sum of numbers</title>
+  <link rel="stylesheet" href="../tma-shared/tma-theme.css" />
+  <link rel="stylesheet" href="../tma-shared/tma-loading.css" />
+  <link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <div class="wrong-blink" id="wrong-blink" aria-hidden="true"></div>
+  <div class="celebration-confetti" id="celebration-confetti" aria-hidden="true"></div>
+  <div class="finish-fx" id="finish-fx" aria-hidden="true">
+    <span class="finish-orb"></span>
+    <span class="finish-orb"></span>
+    <span class="finish-orb"></span>
+    <span class="finish-orb"></span>
+    <span class="finish-orb"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-spark"></span>
+    <span class="finish-ray"></span>
+  </div>
+  <div class="app">
+    <!-- Стартовый экран -->
+    <div id="screen-start" class="screen active">
+      <h1 class="start-title" id="start-title"></h1>
+      <p class="start-desc" id="start-desc"></p>
+      <button type="button" class="btn" id="btn-start"></button>
+    </div>
+
+    <!-- Игровой экран -->
+    <div id="screen-game" class="screen">
+      <div class="game-header">
+        <div class="game-score-stack">
+          <span class="game-score-label" id="game-score-label"></span>
+          <span class="game-score-value" id="score-count">0</span>
+        </div>
+        <span class="timer" id="timer">60</span>
+      </div>
+      <div class="hooray" id="hooray" aria-live="polite"></div>
+      <div class="game-progress" aria-hidden="true">
+        <div class="game-progress-fill" id="timer-progress"></div>
+      </div>
+      <div class="formula-row" id="formula-row" aria-live="polite">
+        <span class="formula-num" id="num-left">—</span><span class="formula-num" id="num-right">—</span>
+      </div>
+      <div class="answer-choices-wrap">
+        <div class="answer-label" id="answer-label"></div>
+        <div class="answer-choices" id="answer-choices" role="group" aria-labelledby="answer-label"></div>
+      </div>
+    </div>
+
+    <!-- Финишный экран -->
+    <div id="screen-finish" class="screen">
+      <div class="finish-header">
+        <h2 class="finish-title" id="finish-title"></h2>
+      </div>
+      <div class="finish-score" id="finish-score">0</div>
+      <div class="finish-score-label" id="finish-score-label"></div>
+      <div class="finish-buttons">
+        <button type="button" class="btn" id="btn-repeat"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Locales: JSON sources are locales/en.json + locales/ru.json; run `node locales/build-messages.js` after editing them. -->
+  <script src="locales/messages.js"></script>
+  <script src="../tma-shared/tma-loading.js"></script>
+  <script>
+    (function () {
+      const SUPPORTED_LOCALES = ['ru', 'en'];
+      const DEFAULT_LOCALE = 'en';
+      /** Set to 0 to skip fake delay; replace with real preload tasks in `tasks`. */
+      const LOADING_EMULATE_MS = 3000;
+      const TOTAL_SEC = 60;
+      const MIN_NUM = 10;
+      const MAX_NUM = 99;
+
+      function detectLocale() {
+        const params = new URLSearchParams(window.location.search);
+        const fromQuery = params.get('lang');
+        if (fromQuery) {
+          const base = fromQuery.toLowerCase().split('-')[0];
+          if (SUPPORTED_LOCALES.includes(base)) return base;
+        }
+        const candidates = navigator.languages && navigator.languages.length
+          ? navigator.languages
+          : [navigator.language];
+        for (let i = 0; i < candidates.length; i++) {
+          const tag = candidates[i];
+          if (!tag) continue;
+          const lower = tag.toLowerCase();
+          const base = lower.split('-')[0];
+          if (SUPPORTED_LOCALES.includes(lower)) return lower;
+          if (SUPPORTED_LOCALES.includes(base)) return base;
+        }
+        return DEFAULT_LOCALE;
+      }
+
+      function resolveMessages(locale) {
+        const bundle = window.TMA_I18N;
+        if (!bundle || typeof bundle !== 'object') {
+          console.error('Missing window.TMA_I18N — load locales/messages.js before this script.');
+          return {};
+        }
+        const chosen = bundle[locale] || bundle[DEFAULT_LOCALE];
+        if (chosen && typeof chosen === 'object') return chosen;
+        return bundle[DEFAULT_LOCALE] && typeof bundle[DEFAULT_LOCALE] === 'object'
+          ? bundle[DEFAULT_LOCALE]
+          : {};
+      }
+
+      let messages = {};
+
+      function t(key) {
+        const parts = key.split('.');
+        let cur = messages;
+        for (let i = 0; i < parts.length; i++) {
+          if (cur == null || typeof cur !== 'object') return key;
+          cur = cur[parts[i]];
+        }
+        if (typeof cur === 'string' || typeof cur === 'number') return String(cur);
+        return key;
+      }
+
+      function tArray(key) {
+        const parts = key.split('.');
+        let cur = messages;
+        for (let i = 0; i < parts.length; i++) {
+          if (cur == null || typeof cur !== 'object') return [];
+          cur = cur[parts[i]];
+        }
+        return Array.isArray(cur) ? cur : [];
+      }
+
+      const activeLocale = detectLocale();
+      messages = resolveMessages(activeLocale);
+      document.documentElement.lang = activeLocale === 'ru' ? 'ru' : 'en';
+
+      const screenStart = document.getElementById('screen-start');
+      const screenGame = document.getElementById('screen-game');
+      const screenFinish = document.getElementById('screen-finish');
+      const btnStart = document.getElementById('btn-start');
+      const btnRepeat = document.getElementById('btn-repeat');
+      const timerEl = document.getElementById('timer');
+      const timerProgressEl = document.getElementById('timer-progress');
+      const scoreCountEl = document.getElementById('score-count');
+      const numLeft = document.getElementById('num-left');
+      const numRight = document.getElementById('num-right');
+      const answerChoicesEl = document.getElementById('answer-choices');
+      const finishScore = document.getElementById('finish-score');
+      const hoorayEl = document.getElementById('hooray');
+      const confettiContainer = document.getElementById('celebration-confetti');
+      const wrongBlinkEl = document.getElementById('wrong-blink');
+
+      const CONFETTI_COLORS = ['#9dd9a8', '#4a9d5c', '#fbbf24', '#f472b6', '#a78bfa', '#34d399', '#f87171', '#fff'];
+      const CONFETTI_SHAPES = ['rect', 'circle', 'star'];
+
+      function applyStaticCopy() {
+        document.title = t('meta.title');
+        document.getElementById('start-title').textContent = t('start.title');
+        document.getElementById('start-desc').textContent = t('start.description');
+        btnStart.textContent = t('start.buttonStart');
+        hoorayEl.textContent = t('game.hoorayFallback');
+        document.getElementById('game-score-label').textContent = t('game.guessedLabel');
+        document.getElementById('answer-label').textContent = t('game.answerLabel');
+        document.getElementById('finish-title').textContent = t('finish.title');
+        document.getElementById('finish-score-label').textContent = t('finish.scoreLabel');
+        btnRepeat.textContent = t('finish.buttonEndTraining');
+      }
+
+      applyStaticCopy();
+
+      window.TMA_LOADING.run({
+        title: t('meta.title'),
+        status: t('loading.status'),
+        icon: '✦',
+        emulateMs: LOADING_EMULATE_MS,
+        onReady: function () {
+          showScreen(screenStart);
+        },
+      });
+
+      function playCelebration() {
+        const phrases = tArray('game.celebrationPhrases');
+        const phrase = phrases.length
+          ? phrases[Math.floor(Math.random() * phrases.length)]
+          : t('game.hoorayFallback');
+        hoorayEl.textContent = phrase;
+        hoorayEl.classList.remove('play');
+        void hoorayEl.offsetWidth;
+        hoorayEl.classList.add('play');
+        setTimeout(() => hoorayEl.classList.remove('play'), 1100);
+
+        confettiContainer.innerHTML = '';
+        const count = 55;
+        for (let i = 0; i < count; i++) {
+          const piece = document.createElement('div');
+          piece.className = 'confetti-piece ' + CONFETTI_SHAPES[Math.floor(Math.random() * CONFETTI_SHAPES.length)] + ' fall';
+          piece.style.background = CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)];
+          const angle = (Math.PI * 2 * i) / count + Math.random() * 0.5;
+          const dist = 80 + Math.random() * 250;
+          const tx = Math.cos(angle) * dist + (Math.random() - 0.5) * 80;
+          const ty = Math.sin(angle) * dist + (Math.random() - 0.5) * 80 + 100;
+          piece.style.setProperty('--confetti-end', `translate(${tx}px, ${ty}px)`);
+          piece.style.setProperty('--confetti-rotate', (Math.random() * 720 - 360) + 'deg');
+          piece.style.animationDelay = (Math.random() * 0.3) + 's';
+          const size = 6 + Math.random() * 8;
+          piece.style.width = size + 'px';
+          piece.style.height = size + 'px';
+          piece.style.marginLeft = (-size / 2) + 'px';
+          piece.style.marginTop = (-size / 2) + 'px';
+          confettiContainer.appendChild(piece);
+        }
+        for (let s = 0; s < 8; s++) {
+          const spark = document.createElement('div');
+          spark.className = 'confetti-piece sparkle';
+          const a = Math.random() * Math.PI * 2;
+          const d = 40 + Math.random() * 60;
+          const sx = Math.cos(a) * d;
+          const sy = Math.sin(a) * d;
+          spark.style.setProperty('--confetti-end', `translate(${sx}px, ${sy}px)`);
+          spark.style.animationDelay = (Math.random() * 0.15) + 's';
+          confettiContainer.appendChild(spark);
+        }
+        setTimeout(() => { confettiContainer.innerHTML = ''; }, 2500);
+      }
+
+      let timerId = null;
+      let gameStartTime = 0;
+      let correctCount = 0;
+      let currentA = 0;
+      let currentB = 0;
+      let currentCorrectAnswer = 0;
+      let choicesLocked = false;
+
+      function showScreen(screen) {
+        [screenStart, screenGame, screenFinish].forEach(s => s.classList.remove('active'));
+        screen.classList.add('active');
+        document.body.classList.toggle('finish-active', screen === screenFinish);
+      }
+
+      function randomTwoDigit() {
+        return MIN_NUM + Math.floor(Math.random() * (MAX_NUM - MIN_NUM + 1));
+      }
+
+      function nextPair() {
+        const a = randomTwoDigit();
+        const b = randomTwoDigit();
+        return [a, b];
+      }
+
+      function playNumberChangeAnimation() {
+        [numLeft, numRight].forEach((node) => {
+          node.classList.remove('change-pop');
+          void node.offsetWidth;
+          node.classList.add('change-pop');
+        });
+      }
+
+      function shuffleArray(items) {
+        for (let i = items.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = items[i];
+          items[i] = items[j];
+          items[j] = tmp;
+        }
+        return items;
+      }
+
+      function buildAnswerChoices(a, b) {
+        const correct = a + b;
+        const used = new Set([correct]);
+        const wrong = [];
+
+        function addCandidate(value) {
+          if (!Number.isFinite(value)) return;
+          const n = Math.round(value);
+          if (n === correct || n < 1 || n > 250 || used.has(n)) return;
+          used.add(n);
+          wrong.push(n);
+        }
+
+        const offsets = shuffleArray([-15, -12, -10, -7, -5, -3, -2, -1, 1, 2, 3, 5, 7, 10, 12, 15]);
+        for (let i = 0; i < offsets.length && wrong.length < 3; i++) {
+          addCandidate(correct + offsets[i]);
+        }
+
+        const fallbacks = [
+          Math.abs(a - b),
+          a,
+          b,
+          Math.floor((a + b) / 2),
+          correct + 20,
+          correct - 20,
+        ];
+        for (let i = 0; i < fallbacks.length && wrong.length < 3; i++) {
+          addCandidate(fallbacks[i]);
+        }
+
+        while (wrong.length < 3) {
+          const delta = (Math.floor(Math.random() * 25) + 1) * (Math.random() < 0.5 ? -1 : 1);
+          addCandidate(correct + delta);
+        }
+
+        return shuffleArray([correct, wrong[0], wrong[1], wrong[2]]);
+      }
+
+      function renderChoices(a, b) {
+        const options = buildAnswerChoices(a, b);
+        currentCorrectAnswer = a + b;
+        choicesLocked = false;
+        answerChoicesEl.innerHTML = '';
+        answerChoicesEl.classList.remove('shake');
+
+        options.forEach((value) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'choice-btn';
+          btn.textContent = value;
+          btn.addEventListener('click', () => handleChoiceClick(btn, value));
+          answerChoicesEl.appendChild(btn);
+        });
+      }
+
+      function showNumbers(a, b, { animate = false } = {}) {
+        currentA = a;
+        currentB = b;
+        numLeft.textContent = a;
+        numRight.textContent = b;
+        if (animate) playNumberChangeAnimation();
+        renderChoices(a, b);
+      }
+
+      function showWrongChoiceReaction(btn) {
+        choicesLocked = true;
+        btn.classList.remove('wrong');
+        void btn.offsetWidth;
+        btn.classList.add('wrong');
+        answerChoicesEl.classList.remove('shake');
+        void answerChoicesEl.offsetWidth;
+        answerChoicesEl.classList.add('shake');
+        if (wrongBlinkEl) {
+          wrongBlinkEl.classList.remove('play');
+          void wrongBlinkEl.offsetWidth;
+          wrongBlinkEl.classList.add('play');
+        }
+        setTimeout(() => {
+          choicesLocked = false;
+          answerChoicesEl.classList.remove('shake');
+          answerChoicesEl.querySelectorAll('.choice-btn.wrong').forEach((node) => {
+            node.classList.remove('wrong');
+          });
+        }, 360);
+      }
+
+      function handleChoiceClick(btn, value) {
+        if (choicesLocked) return;
+        if (value === currentCorrectAnswer) {
+          correctCount++;
+          scoreCountEl.textContent = correctCount;
+          playCelebration();
+          const [a, b] = nextPair();
+          showNumbers(a, b, { animate: true });
+          return;
+        }
+        showWrongChoiceReaction(btn);
+      }
+
+      const TICK_MS = 50;
+
+      function tick() {
+        const elapsed = (Date.now() - gameStartTime) / 1000;
+        const timeRemaining = Math.max(0, TOTAL_SEC - elapsed);
+        const pct = (timeRemaining / TOTAL_SEC) * 100;
+        timerEl.textContent = timeRemaining.toFixed(2);
+        timerProgressEl.style.width = pct + '%';
+        if (timeRemaining <= 10) {
+          timerEl.classList.add('warning');
+          timerProgressEl.classList.add('warning');
+        }
+        if (timeRemaining <= 0) {
+          clearInterval(timerId);
+          timerId = null;
+          endGame();
+        }
+      }
+
+      function startGame() {
+        correctCount = 0;
+        gameStartTime = Date.now();
+        scoreCountEl.textContent = correctCount;
+        timerEl.textContent = TOTAL_SEC.toFixed(2);
+        timerEl.classList.remove('warning');
+        timerProgressEl.style.width = '100%';
+        timerProgressEl.classList.remove('warning');
+        const [a, b] = nextPair();
+        showNumbers(a, b);
+        showScreen(screenGame);
+        timerId = setInterval(tick, TICK_MS);
+      }
+
+      function endGame() {
+        showScreen(screenFinish);
+        finishScore.textContent = correctCount;
+      }
+
+      btnStart.addEventListener('click', startGame);
+      btnRepeat.addEventListener('click', () => { showScreen(screenStart); });
+
+      [numLeft, numRight].forEach((node) => {
+        node.addEventListener('animationend', () => {
+          node.classList.remove('change-pop');
+        });
+      });
+      if (wrongBlinkEl) {
+        wrongBlinkEl.addEventListener('animationend', () => {
+          wrongBlinkEl.classList.remove('play');
+        });
+      }
+
+      answerChoicesEl.addEventListener('animationend', (e) => {
+        if (e.target === answerChoicesEl) answerChoicesEl.classList.remove('shake');
+      });
+    })();
+  </script>
+</body>
+</html>
